@@ -34,7 +34,19 @@ if file is not None:
         preferences = pd.read_csv(file)
     else:
         preferences = pd.read_excel(file)
+if "undergrads_no_match" not in st.session_state:
+    st.session_state.undergrads_no_match = []
+if "geisels_no_match" not in st.session_state:
+    st.session_state.geisels_no_match = []
+if st.session_state.undergrads_no_match:
+        col1.write("Undergrads Who Did Not Match:")
+        for name in st.session_state.undergrads_no_match:
+            col1.write(name)
 med_student_names = col2.text_area("Enter Geisel student names, each on its own line.")
+if st.session_state.geisels_no_match:
+    col2.write("Geisel Students Available to Mentor")
+    for name in st.session_state.geisels_no_match:
+        col2.write(name)
 matching = pd.DataFrame(columns=["Undergrad Name", "Geisel Name"])
 if med_student_names.strip() and file is not None and col2.button("Generate Result"):
     # Pre-Process preferences data frame
@@ -47,6 +59,8 @@ if med_student_names.strip() and file is not None and col2.button("Generate Resu
     # Lottery:
     undergrad_names = preferences.iloc[:,0].tolist()
     random.shuffle(undergrad_names)
+    did_not_match = list()
+    # Go through each undergrad
     for name in undergrad_names:
         name_row = (preferences[preferences.iloc[:,0] == name]).iloc[0]
         for i in range(1,len(name_row)):
@@ -54,9 +68,36 @@ if med_student_names.strip() and file is not None and col2.button("Generate Resu
             # Could not understand what med student the undergrad wanted as a mentor in this case
             if preference_name == "":
                 continue
+            # If this Geisel student hasn't already been paired
             if not (matching["Geisel Name"] == preference_name).any():
+                # Then match them to this undergrad
                 matching.loc[len(matching)] = [name, preference_name]
                 break
             if i == len(name_row)-1:
-                st.write(f"{name} did not match.")
-    st.write(matching)
+                # Student did not match to any Geisel mentor
+                did_not_match.append(name)
+    out = BytesIO()
+    matching.to_excel(out, index=False, engine="openpyxl")
+    out.seek(0)
+    # Download the results as an Excel file using the correct MIME type
+    col2.download_button(
+        label="Download Excel",
+        data=out,
+        file_name="NSSGeiselStudentPairing.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    # Undergrad Students who didn't match
+    if did_not_match:
+        col1.write("Undergrads Who Did Not Match:")
+        for name in did_not_match:
+            col1.write(name)
+    st.session_state.undergrads_no_match = did_not_match
+    geisel_available = list()
+    for geisel_name in med_names_list:
+        if geisel_name not in matching["Geisel Name"].tolist():
+            geisel_available.append(geisel_name)
+    if geisel_available:
+        col2.write("Geisel Students Available to Mentor")
+        for name in geisel_available:
+            col2.write(name)
+    st.session_state.geisels_no_match = geisel_available
